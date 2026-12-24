@@ -212,6 +212,11 @@ fun LightcodeRoot(activity: MainActivity) {
     }
     fun openShare() {
         if (token != null) {
+            val u = me
+            if (u != null && !(u.canShare || u.role != "user")) {
+                screen = Screen.Home
+                return
+            }
             shareInitial = null
             shareKey++
             screen = Screen.Share
@@ -301,6 +306,15 @@ fun LightcodeRoot(activity: MainActivity) {
         screen = Screen.Home
     }
 
+    // Kod paylasma yetkisi yoksa paylasim sayfasina girilemez: ana sayfaya at.
+    // (Kendi kodunu duzenleme haric; o ekran zaten ayri akis.)
+    LaunchedEffect(screen, me, shareInitial) {
+        val u = me ?: return@LaunchedEffect
+        if (screen == Screen.Share && shareInitial == null && !(u.canShare || u.role != "user")) {
+            screen = Screen.Home
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -355,6 +369,7 @@ fun LightcodeRoot(activity: MainActivity) {
                 Screen.Home -> HomeScreen(
                     api = api,
                     token = token,
+                    canShare = me?.let { it.canShare || it.role != "user" } ?: false,
                     onOpenPost = { openDetail(it) },
                     onShare = { openShare() }
                 )
@@ -403,6 +418,7 @@ fun LightcodeRoot(activity: MainActivity) {
                 Screen.MyPosts -> MyPostsScreen(
                     api = api,
                     token = token,
+                    canShare = me?.let { it.canShare || it.role != "user" } ?: false,
                     onBack = { screen = Screen.Account },
                     onOpen = { openDetail(it) },
                     onEdit = { d ->
@@ -460,6 +476,7 @@ fun AppTopBar(
     val colors = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
     val isManager = me?.role == "admin" || me?.role == "moderator"
+    val canShareCode = (me?.canShare ?: false) || isManager
 
     Column(modifier = Modifier.background(colors.background)) {
         Row(
@@ -578,13 +595,15 @@ fun AppTopBar(
                             },
                             onClick = { menuOpen = false; onMyPosts() }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Kod Paylaş", fontWeight = FontWeight.Medium) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Add, contentDescription = null, tint = colors.onSurfaceVariant)
-                            },
-                            onClick = { menuOpen = false; onShare() }
-                        )
+                        if (canShareCode) {
+                            DropdownMenuItem(
+                                text = { Text("Kod Paylaş", fontWeight = FontWeight.Medium) },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Add, contentDescription = null, tint = colors.onSurfaceVariant)
+                                },
+                                onClick = { menuOpen = false; onShare() }
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Hesabım", fontWeight = FontWeight.Medium) },
                             leadingIcon = {
@@ -651,6 +670,7 @@ fun AppTopBar(
 fun HomeScreen(
     api: ApiClient,
     token: String?,
+    canShare: Boolean,
     onOpenPost: (String) -> Unit,
     onShare: () -> Unit
 ) {
@@ -790,7 +810,7 @@ fun HomeScreen(
                 ) {
                     if (query.isBlank() && typeIdx == 0) {
                         Text("Henüz kod yok", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        if (token != null) {
+                        if (canShare) {
                             Spacer(modifier = Modifier.height(16.dp))
                             Button(
                                 onClick = onShare,

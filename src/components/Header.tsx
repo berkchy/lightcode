@@ -43,6 +43,7 @@ export async function Header() {
               globalName={user.globalName}
               avatarUrl={discordAvatarUrl(user)}
               role={user.role}
+              canShare={user.canShare}
             />
           ) : (
             <Link

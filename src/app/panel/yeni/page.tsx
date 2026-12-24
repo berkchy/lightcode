@@ -9,15 +9,7 @@ export default async function NewPostPage() {
   if (!user) redirect("/login");
 
   if (user.role === "user" && !user.canShare) {
-    return (
-      <div className="rounded-3xl border border-outline-variant/50 bg-surface-container-low px-6 py-12 text-center">
-        <h1 className="text-xl font-semibold">Kod paylaşma yetkin kapalı</h1>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-on-surface-variant">
-          Hesabın için paylaşım yetkisi yönetici tarafından kapatılmış. Yetkinin
-          açılmasını istiyorsan bir yöneticiye ulaş.
-        </p>
-      </div>
-    );
+    redirect("/");
   }
 
   return (

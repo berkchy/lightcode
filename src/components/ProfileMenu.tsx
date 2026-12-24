@@ -31,11 +31,13 @@ export function ProfileMenu({
   globalName,
   avatarUrl,
   role,
+  canShare,
 }: {
   username: string;
   globalName: string | null;
   avatarUrl: string;
   role: string;
+  canShare: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -81,9 +83,12 @@ export function ProfileMenu({
   const roleLabel =
     role === "admin" ? "Yönetici" : role === "moderator" ? "Moderatör" : "Üye";
 
+  const canShareCode = canShare || role === "admin" || role === "moderator";
   const links = [
     { href: "/panel/kodlarim", label: "Kodlarım", icon: <CodeIcon /> },
-    { href: "/panel/yeni", label: "Kod Paylaş", icon: <PlusIcon /> },
+    ...(canShareCode
+      ? [{ href: "/panel/yeni", label: "Kod Paylaş", icon: <PlusIcon /> }]
+      : []),
     { href: "/hesabim", label: "Hesabım", icon: <PersonIcon /> },
     ...(role === "admin" || role === "moderator"
       ? [{ href: "/admin", label: "Yönetim", icon: <ShieldIcon /> }]

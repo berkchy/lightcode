@@ -369,6 +369,7 @@ fun AccountScreen(
 fun MyPostsScreen(
     api: ApiClient,
     token: String?,
+    canShare: Boolean,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
     onEdit: (PostDetail) -> Unit,
@@ -443,9 +444,11 @@ fun MyPostsScreen(
                     Text("Henüz kod paylaşmadın", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("Paylaştığın kodlar burada listelenecek.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = onCreateNew, shape = RoundedCornerShape(50)) {
-                        Text("Kod Paylaş", fontWeight = FontWeight.SemiBold)
+                    if (canShare) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = onCreateNew, shape = RoundedCornerShape(50)) {
+                            Text("Kod Paylaş", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
@@ -592,7 +595,7 @@ fun ShareScreen(
             Text(if (editingId != null) "Kodu Düzenle" else "Kod Paylaş", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
 
-        if (!canShare) {
+        if (!canShare && editingId == null) {
             ErrorCard("Kod paylaşma yetkin şu an kapalı. Yöneticiye başvur.")
         }
         if (error != null) {
