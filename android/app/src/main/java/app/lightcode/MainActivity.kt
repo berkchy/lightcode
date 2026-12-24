@@ -796,6 +796,10 @@ private fun DetailContent(
     var commentBusy by remember(d.id) { mutableStateOf(false) }
     var confirmDeleteComment by remember(d.id) { mutableStateOf<String?>(null) }
     var related by remember(d.scriptType) { mutableStateOf<List<PostSummary>>(emptyList()) }
+    val codeScrollState = rememberScrollState()
+    LaunchedEffect(selectedFile, d.id) {
+        codeScrollState.scrollTo(0)
+    }
 
     LaunchedEffect(d.scriptType) {
         try {
@@ -948,7 +952,7 @@ private fun DetailContent(
                     lineHeight = 19.sp,
                     modifier = Modifier
                         .heightIn(max = 380.dp)
-                        .verticalScroll(remember(selectedFile, d.id) { androidx.compose.foundation.rememberScrollState() })
+                        .verticalScroll(codeScrollState)
                         .padding(14.dp)
                 )
             }
