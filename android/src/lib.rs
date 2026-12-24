@@ -23,7 +23,7 @@ const ON_PRIMARY_CONTAINER: Color32 = Color32::from_rgb(0xdd, 0xe4, 0xff);
 const PRIMARY_CONTAINER: Color32 = Color32::from_rgb(0x29, 0x3f, 0xa3);
 const ON_SURFACE: Color32 = Color32::from_rgb(0xe4, 0xe6, 0xf2);
 const ON_SURFACE_VARIANT: Color32 = Color32::from_rgb(0xc4, 0xc6, 0xd8);
-const OUTLINE_VARIANT_50: Color32 = Color32::from_rgba_unmultiplied(0x45, 0x47, 0x5c, 128);
+const OUTLINE_VARIANT_50: Color32 = Color32::from_rgb(0x33, 0x35, 0x47);
 const ERROR_CONTAINER: Color32 = Color32::from_rgb(0x93, 0x00, 0x0a);
 const ON_ERROR_CONTAINER: Color32 = Color32::from_rgb(0xff, 0xda, 0xd6);
 
@@ -124,33 +124,37 @@ fn display_name(author: &ApiAuthor) -> &str {
     author.global_name.as_deref().unwrap_or(&author.username)
 }
 
-fn heart_points(center: Pos2, size: f32) -> Vec<Pos2> {
-    let s = size / 2.0;
-    let p = |x: f32, y: f32| Pos2::new(center.x + x * s, center.y + y * s);
-    vec![
-        p(0.0, 0.85),
-        p(-0.85, 0.30),
-        p(-0.80, -0.65),
-        p(-0.35, -0.62),
-        p(-0.10, -0.60),
-        p(0.0, -0.25),
-        p(0.0, -0.38),
-        p(0.0, -0.25),
-        p(0.10, -0.60),
-        p(0.35, -0.62),
-        p(0.80, -0.65),
-        p(0.85, 0.30),
-        p(0.0, 0.85),
-    ]
+fn cubic_point(p0: Pos2, p1: Pos2, p2: Pos2, p3: Pos2, t: f32) -> Pos2 {
+    let u = 1.0 - t;
+    p0 * (u * u * u) + p1 * (3.0 * u * u * t) + p2 * (3.0 * u * t * t) + p3 * (t * t * t)
 }
 
 fn draw_heart(ui: &egui::Ui, center: Pos2, size: f32, color: Color32) {
-    ui.painter().add(egui::Shape::cubic_bezier(
-        heart_points(center, size),
-        true,
-        color,
-        Stroke::NONE,
-    ));
+    let s = size / 2.0;
+    let p = |x: f32, y: f32| Pos2::new(center.x + x * s, center.y + y * s);
+    let segments: [[Pos2; 4]; 4] = [
+        [p(0.0, 0.85), p(-0.85, 0.30), p(-0.80, -0.65), p(-0.35, -0.62)],
+        [p(-0.35, -0.62), p(-0.10, -0.60), p(0.0, -0.25), p(0.0, -0.38)],
+        [p(0.0, -0.38), p(0.0, -0.25), p(0.10, -0.60), p(0.35, -0.62)],
+        [p(0.35, -0.62), p(0.80, -0.65), p(0.85, 0.30), p(0.0, 0.85)],
+    ];
+    let mut points: Vec<Pos2> = Vec::new();
+    for (si, seg) in segments.iter().enumerate() {
+        let steps = 12;
+        for i in 0..=steps {
+            if si > 0 && i == 0 {
+                continue;
+            }
+            let t = i as f32 / steps as f32;
+            points.push(cubic_point(seg[0], seg[1], seg[2], seg[3], t));
+        }
+    }
+    ui.painter().add(egui::Shape::Path(egui::epaint::PathShape {
+        points,
+        closed: true,
+        fill: color,
+        stroke: Stroke::NONE.into(),
+    }));
 }
 
 fn avatar(ui: &mut egui::Ui, author: &ApiAuthor, size: f32) {
