@@ -297,35 +297,45 @@ export default async function PostPage({
             Bu kodda kullanmadan önce değiştirmen gereken değişkenler. Yanındaki
             butonlarla değişken adını ve değerini kopyalayabilirsin.
           </p>
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-3">
             {post.variables.map((entry) => (
               <div
                 key={entry.id}
-                className="flex flex-wrap items-center gap-2 rounded-2xl border border-outline-variant/50 bg-surface-container-lowest px-4 py-3 sm:gap-3"
+                className="rounded-2xl border border-outline-variant/60 bg-surface-container p-4"
               >
-                <span className="break-all rounded-lg bg-primary-container px-3 py-1 font-mono text-sm font-semibold text-on-primary-container">
-                  {entry.variable}
-                </span>
-                <MaterialIcon
-                  path={MATERIAL_PATHS.arrowBack}
-                  className="hidden h-5 w-5 rotate-180 text-on-surface-variant sm:block"
-                />
-                {entry.value ? (
-                  <span className="min-w-0 flex-1 break-all font-mono text-sm">
-                    {entry.value}
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="break-all rounded-lg bg-primary-container px-3 py-1.5 font-mono text-sm font-semibold text-on-primary-container">
+                    {entry.variable}
                   </span>
-                ) : (
-                  <span className="flex-1 text-sm text-on-surface-variant">
-                    Değer belirtilmemiş
+                  <span className="text-sm text-on-surface-variant">
+                    Değişken Adı
                   </span>
-                )}
-                <div className="ml-auto flex gap-1.5">
-                  <CopyButton
-                    text={entry.variable}
-                    label="Değişken adını kopyala"
-                  />
+                  <span className="ml-auto">
+                    <CopyButton
+                      text={entry.variable}
+                      label="Değişken adını kopyala"
+                    />
+                  </span>
+                </div>
+                <div
+                  className={
+                    "relative mt-3 rounded-xl bg-surface-container-lowest px-4 py-3" +
+                    (entry.value ? " pb-12" : "")
+                  }
+                >
+                  {entry.value ? (
+                    <span className="whitespace-pre-wrap break-all font-mono text-sm">
+                      {entry.value}
+                    </span>
+                  ) : (
+                    <span className="text-sm italic text-on-surface-variant">
+                      (Boş Bırakın)
+                    </span>
+                  )}
                   {entry.value && (
-                    <CopyButton text={entry.value} label="Değeri kopyala" />
+                    <span className="absolute right-2 bottom-2">
+                      <CopyButton text={entry.value} label="Değeri kopyala" />
+                    </span>
                   )}
                 </div>
               </div>

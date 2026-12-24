@@ -112,6 +112,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -1024,6 +1025,7 @@ private fun DetailContent(
     var confirmDeleteComment by remember(d.id) { mutableStateOf<String?>(null) }
     var related by remember(d.scriptType) { mutableStateOf<List<PostSummary>>(emptyList()) }
     val codeScrollState = rememberScrollState()
+    val codeHScrollState = rememberScrollState()
     val highlightedSelected = remember(d.files.getOrNull(selectedFile)?.content) {
         buildHighlightedBds(d.files.getOrNull(selectedFile)?.content ?: "")
     }
@@ -1037,6 +1039,7 @@ private fun DetailContent(
     )
     LaunchedEffect(selectedFile, d.id) {
         codeScrollState.scrollTo(0)
+        codeHScrollState.scrollTo(0)
     }
 
     LaunchedEffect(d.scriptType) {
@@ -1188,37 +1191,87 @@ private fun DetailContent(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    highlightedSelected,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
+                Box(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(max = 380.dp)
                         .verticalScroll(codeScrollState)
-                        .padding(14.dp)
-                )
+                ) {
+                    Box(modifier = Modifier.horizontalScroll(codeHScrollState)) {
+                        Text(
+                            highlightedSelected,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            softWrap = false,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
             }
         }
 
         if (d.variables.isNotEmpty()) {
             SectionCard {
-                Text("Değişkenler", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Değişkenler", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(50)) {
+                        Text(d.variables.size.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Bu kodda kullanmadan önce değiştirmen gereken değişkenler.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(10.dp))
-                d.variables.forEach { entry ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
-                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
-                            Text(entry.variable, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        if (entry.value.isEmpty()) {
-                            Text("Değer belirtilmemiş", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else {
-                            Text(entry.value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                Text("Bu kodda kullanmadan önce değiştirmen gereken değişkenler. Yanındaki butonlarla değişken adını ve değerini kopyalayabilirsin.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(modifier = Modifier.height(12.dp))
+                d.variables.forEachIndexed { vi, entry ->
+                    if (vi > 0) Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
+                                    Text(entry.variable, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp), style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("Değişken Adı", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.weight(1f))
+                                IconButton(onClick = { onCopy(entry.variable) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_copy),
+                                        contentDescription = "Değişken adını kopyala",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                    if (entry.value.isEmpty()) {
+                                        Text("(Boş Bırakın)", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        Text(entry.value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 36.dp))
+                                        IconButton(
+                                            onClick = { onCopy(entry.value) },
+                                            modifier = Modifier.align(Alignment.BottomEnd).size(36.dp)
+                                        ) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_copy),
+                                                contentDescription = "Değeri kopyala",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

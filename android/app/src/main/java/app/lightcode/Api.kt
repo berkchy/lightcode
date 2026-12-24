@@ -10,7 +10,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 const val API_BASE = "https://xlightcode.vercel.app"
-const val APP_VERSION = "dev-0.10"
+const val APP_VERSION = "dev-0.11"
 
 data class Author(val username: String, val globalName: String?, val avatarUrl: String)
 

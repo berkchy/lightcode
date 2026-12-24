@@ -12,8 +12,8 @@ android {
         applicationId = "app.lightcode"
         minSdk = 23
         targetSdk = 35
-        versionCode = 10
-        versionName = "dev-0.10"
+        versionCode = 11
+        versionName = "dev-0.11"
     }
 
     signingConfigs {
