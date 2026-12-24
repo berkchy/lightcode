@@ -8,4 +8,7 @@ next-env.d.ts
 *.tsbuildinfo
 .env*
 android/target/
+android/.gradle/
+android/app/build/
+android-rust-legacy/target/
 *.keystore

@@ -1,8 +1,9 @@
+import { createHash, randomInt } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { mobileLoginCodes, users } from "@/lib/db/schema";
 import { exchangeCode, fetchDiscordProfile } from "@/lib/discord";
 import {
   createSession,
@@ -26,15 +27,20 @@ export async function GET(req: Request) {
   const cookieStore = await cookies();
   const expectedState = cookieStore.get("oauth_state")?.value;
   cookieStore.delete("oauth_state");
+  const mobileFlow = cookieStore.get("mobile_flow")?.value === "1";
+  if (mobileFlow) cookieStore.delete("mobile_flow");
 
   const homeUrl = new URL("/?hata=discord", req.url);
+  const failUrl = mobileFlow
+    ? new URL("lightcode://auth?error=discord")
+    : homeUrl;
   if (!code || !state || !expectedState) {
     console.error("AUTH_CALLBACK_FAIL missing_params");
-    return NextResponse.redirect(homeUrl);
+    return NextResponse.redirect(failUrl);
   }
   if (!timingSafeEqualString(state, expectedState)) {
     console.error("AUTH_CALLBACK_FAIL state_mismatch");
-    return NextResponse.redirect(homeUrl);
+    return NextResponse.redirect(failUrl);
   }
 
   try {
@@ -87,6 +93,22 @@ export async function GET(req: Request) {
       maxAge: 60 * 60 * 24 * 30,
     });
 
+    if (mobileFlow) {
+      const codeValue = String(randomInt(10_000_000, 100_000_000));
+      const codeHash = createHash("sha256").update(codeValue).digest("hex");
+      await db
+        .delete(mobileLoginCodes)
+        .where(eq(mobileLoginCodes.userId, userId));
+      await db.insert(mobileLoginCodes).values({
+        userId,
+        codeHash,
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      });
+      return NextResponse.redirect(
+        new URL(`lightcode://auth?code=${codeValue}`),
+      );
+    }
+
     return NextResponse.redirect(new URL("/panel/kodlarim", req.url));
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
@@ -94,6 +116,6 @@ export async function GET(req: Request) {
       "AUTH_CALLBACK_FAIL",
       message.startsWith("discord_") ? message : "internal_error",
     );
-    return NextResponse.redirect(homeUrl);
+    return NextResponse.redirect(failUrl);
   }
 }

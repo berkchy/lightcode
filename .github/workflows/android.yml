@@ -20,20 +20,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Rust (stable, android target)
-        uses: dtolnay/rust-toolchain@stable
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
         with:
-          targets: aarch64-linux-android
+          distribution: temurin
+          java-version: "17"
 
-      - name: NDK + platform kur (SDK runner'da hazir)
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Android platform + build-tools kur (SDK runner'da hazir)
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
           echo "sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" "ndk;29.0.14206865" "platforms;android-35" "build-tools;36.0.0"
-
-      - name: cargo-apk kur (patched)
-        run: cargo install --git https://github.com/parasyte/cargo-apk.git --rev 282639508eeed7d73f2e1eaeea042da2716436d5 cargo-apk
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Keystore'u secret'tan coz
         env:
@@ -49,36 +52,34 @@ jobs:
       - name: APK build (release, imzali)
         working-directory: android
         env:
-          ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/29.0.14206865
-          CARGO_APK_RELEASE_KEYSTORE: ${{ env.KEYSTORE_PATH }}
-          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.LIGHTCODE_KEYSTORE_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.LIGHTCODE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.LIGHTCODE_KEY_ALIAS }}
         run: |
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
-          export PATH="$BT:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          cargo apk build --release
+          gradle wrapper --gradle-version 8.9 --distribution-type bin
+          ./gradlew :app:assembleRelease --stacktrace
 
       - name: APK'yi hazirla ve imzayi dogrula
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           export PATH="$BT:$PATH"
-          APK=$(find android/target -name '*.apk' -path '*release*' | head -1)
+          APK=$(find android/app/build/outputs -name '*.apk' -path '*release*' | head -1)
           echo "Bulunan APK: $APK"
           apksigner verify --print-certs "$APK" | head -5
-          cp "$APK" lightcode-dev-0.02.apk
-          ls -lh lightcode-dev-0.02.apk
+          cp "$APK" lightcode-dev-0.03.apk
+          ls -lh lightcode-dev-0.03.apk
 
       - name: Artifact yukle
         uses: actions/upload-artifact@v4
         with:
-          name: lightcode-dev-0.02
-          path: lightcode-dev-0.02.apk
+          name: lightcode-dev-0.03
+          path: lightcode-dev-0.03.apk
 
       - name: Release'e yayinla (dev-build tag)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-build
-          name: dev-0.02
+          name: dev-0.03
           prerelease: true
-          files: lightcode-dev-0.02.apk
+          files: lightcode-dev-0.03.apk
           fail_on_unmatched_files: true
