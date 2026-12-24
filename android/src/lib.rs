@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use egui::{
-    Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Layout, Margin, Pos2,
-    Rect, RichText, Stroke, TextureHandle, Vec2,
+    Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Layout, Margin,
+    Pos2, Rect, RichText, Stroke, TextureHandle, Vec2,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -2094,8 +2094,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     );
     let data_dir = app
         .internal_data_path()
-        .to_string_lossy()
-        .into_owned();
+        .map(|p| p.to_string_lossy().into_owned());
     let options = eframe::NativeOptions {
         android_app: Some(app),
         ..Default::default()
@@ -2106,7 +2105,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         Box::new(move |cc| {
             Ok(Box::new(LightcodeApp::new_with_dir(
                 cc,
-                Some(data_dir.clone()),
+                data_dir.clone(),
             )))
         }),
     )
