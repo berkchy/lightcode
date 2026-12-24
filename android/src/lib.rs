@@ -454,15 +454,19 @@ fn initials_avatar(ui: &mut egui::Ui, name: &str, size: f32, bg: Color32, fg: Co
 
 fn mtext(text: &str, size: f32, color: Color32) -> RichText {
     RichText::new(text.to_string())
-        .font(FontFamily::Name("sans_medium".into()))
-        .size(size)
+        .font(egui::FontId::new(
+            size,
+            FontFamily::Name("sans_medium".into()),
+        ))
         .color(color)
 }
 
 fn btext(text: &str, size: f32, color: Color32) -> RichText {
     RichText::new(text.to_string())
-        .font(FontFamily::Name("sans_bold".into()))
-        .size(size)
+        .font(egui::FontId::new(
+            size,
+            FontFamily::Name("sans_bold".into()),
+        ))
         .color(color)
 }
 
@@ -489,7 +493,7 @@ fn draw_circle_image(ui: &egui::Ui, texture_id: egui::TextureId, rect: Rect) {
     let segs = 28;
     for i in 0..=segs {
         let a = i as f32 / segs as f32 * std::f32::consts::TAU;
-        let dir = Vec2::from_angle(a);
+        let dir = Vec2::new(a.cos(), a.sin());
         mesh.vertices.push(egui::epaint::Vertex {
             pos: center + dir * r,
             uv: Pos2::new(0.5, 0.5) + dir * 0.5,
@@ -687,6 +691,7 @@ fn pill_chip(
             rect,
             CornerRadius::same(19),
             Stroke::new(1.0, OUTLINE_VARIANT_50),
+            egui::StrokeKind::Inside,
         ));
     }
     ui.painter().text(
@@ -1447,7 +1452,7 @@ impl LightcodeApp {
                         let resp = ui.add(
                             egui::TextEdit::singleline(&mut self.search)
                                 .hint_text("Kod ara...")
-                                .frame(egui::Frame::none())
+                                .frame(egui::Frame::new())
                                 .desired_width((avail * 0.62).max(80.0)),
                         );
                         if resp.lost_focus()
