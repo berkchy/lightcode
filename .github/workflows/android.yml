@@ -1,0 +1,79 @@
+name: Android Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "dev-build"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rust (stable, android target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Android SDK kur
+        uses: android-actions/setup-android@v3
+
+      - name: NDK + platform + build-tools kur
+        run: |
+          sdkmanager "ndk;29.0.14206865" "platforms;android-35" "build-tools;36.0.0"
+
+      - name: cargo-apk kur (patched)
+        run: cargo install --git https://github.com/parasyte/cargo-apk.git --rev 282639508eeed7d73f2e1eaeea042da2716436d5 cargo-apk
+
+      - name: Keystore'u secret'tan coz
+        env:
+          KEYSTORE_B64: ${{ secrets.LIGHTCODE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "LIGHTCODE_KEYSTORE_BASE64 secret'i yok"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lightcode.keystore"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/lightcode.keystore" >> "$GITHUB_ENV"
+
+      - name: APK build (release, imzali)
+        working-directory: android
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          CARGO_APK_RELEASE_KEYSTORE: ${{ env.KEYSTORE_PATH }}
+          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.LIGHTCODE_KEYSTORE_PASSWORD }}
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          cargo apk build --release
+
+      - name: APK'yi hazirla ve imzayi dogrula
+        run: |
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          APK=$(find android/target -name '*.apk' -path '*release*' | head -1)
+          echo "Bulunan APK: $APK"
+          apksigner verify --print-certs "$APK" | head -5
+          cp "$APK" lightcode-dev-0.00.apk
+          ls -lh lightcode-dev-0.00.apk
+
+      - name: Artifact yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightcode-dev-0.00
+          path: lightcode-dev-0.00.apk
+
+      - name: Release'e yayinla (dev-build tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-build
+          name: dev-0.00
+          prerelease: true
+          files: lightcode-dev-0.00.apk
+          fail_on_unmatched_files: true
