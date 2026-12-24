@@ -783,13 +783,15 @@ fun HomeScreen(
                 ) {
                     if (query.isBlank() && typeIdx == 0) {
                         Text("Henüz kod yok", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = onShare,
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                        ) {
-                            Text("Kod Paylaş", fontWeight = FontWeight.SemiBold)
+                        if (token != null) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onShare,
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                            ) {
+                                Text("Kod Paylaş", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     } else {
                         Icon(Icons.Filled.FavoriteBorder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(56.dp))
