@@ -93,6 +93,20 @@ export function discordAvatarUrl(user: {
   discordId: string;
   avatar: string | null;
 }): string {
+  // Avatarlar kendi sunucumuz uzerinden proxy'lenir; boylece Discord
+  // CDN'ine dogrudan erisilemeyen aglarda bile resim yuklenir.
+  const base = (
+    process.env.AUTH_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "https://xlightcode.vercel.app"
+  ).replace(/\/$/, "");
+  return `${base}/api/avatar/${user.discordId}`;
+}
+
+export function discordCdnAvatarUrl(user: {
+  discordId: string;
+  avatar: string | null;
+}): string {
   if (user.avatar) {
     return `https://cdn.discordapp.com/avatars/${user.discordId}/${user.avatar}.png?size=128`;
   }
