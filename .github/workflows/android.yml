@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,12 +25,12 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Android SDK kur
-        uses: android-actions/setup-android@v3
-
-      - name: NDK + platform + build-tools kur
+      - name: NDK + platform kur (SDK runner'da hazir)
         run: |
-          sdkmanager "ndk;29.0.14206865" "platforms;android-35" "build-tools;36.0.0"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "ndk;29.0.14206865" "platforms;android-35" "build-tools;36.0.0"
 
       - name: cargo-apk kur (patched)
         run: cargo install --git https://github.com/parasyte/cargo-apk.git --rev 282639508eeed7d73f2e1eaeea042da2716436d5 cargo-apk
@@ -45,17 +49,18 @@ jobs:
       - name: APK build (release, imzali)
         working-directory: android
         env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/29.0.14206865
           CARGO_APK_RELEASE_KEYSTORE: ${{ env.KEYSTORE_PATH }}
           CARGO_APK_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.LIGHTCODE_KEYSTORE_PASSWORD }}
         run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          export PATH="$BT:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           cargo apk build --release
 
       - name: APK'yi hazirla ve imzayi dogrula
         run: |
-          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          export PATH="$BT:$PATH"
           APK=$(find android/target -name '*.apk' -path '*release*' | head -1)
           echo "Bulunan APK: $APK"
           apksigner verify --print-certs "$APK" | head -5
