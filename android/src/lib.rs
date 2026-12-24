@@ -126,7 +126,14 @@ fn display_name(author: &ApiAuthor) -> &str {
 
 fn cubic_point(p0: Pos2, p1: Pos2, p2: Pos2, p3: Pos2, t: f32) -> Pos2 {
     let u = 1.0 - t;
-    p0 * (u * u * u) + p1 * (3.0 * u * u * t) + p2 * (3.0 * u * t * t) + p3 * (t * t * t)
+    let a = u * u * u;
+    let b = 3.0 * u * u * t;
+    let c = 3.0 * u * t * t;
+    let d = t * t * t;
+    Pos2::new(
+        p0.x * a + p1.x * b + p2.x * c + p3.x * d,
+        p0.y * a + p1.y * b + p2.y * c + p3.y * d,
+    )
 }
 
 fn draw_heart(ui: &egui::Ui, center: Pos2, size: f32, color: Color32) {
