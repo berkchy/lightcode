@@ -1,0 +1,311 @@
+@import "tailwindcss";
+
+/* Material 3 dark tonal tokens, seed: Discord blurple #5865F2 */
+:root {
+  color-scheme: dark;
+  --md-primary: #b9c6ff;
+  --md-on-primary: #00218a;
+  --md-primary-container: #293fa3;
+  --md-on-primary-container: #dde4ff;
+  --md-secondary: #c3c6dc;
+  --md-on-secondary: #2e3042;
+  --md-secondary-container: #45485c;
+  --md-on-secondary-container: #e3e5f8;
+  --md-tertiary: #8fd8f8;
+  --md-on-tertiary: #003544;
+  --md-tertiary-container: #004b63;
+  --md-on-tertiary-container: #c7f0ff;
+  --md-error: #ffb4ab;
+  --md-on-error: #690005;
+  --md-error-container: #93000a;
+  --md-on-error-container: #ffdad6;
+  --md-background: #0a0c16;
+  --md-on-background: #e4e6f2;
+  --md-surface: #11131f;
+  --md-on-surface: #e4e6f2;
+  --md-surface-variant: #1d1f2e;
+  --md-on-surface-variant: #c4c6d8;
+  --md-surface-container-lowest: #080a12;
+  --md-surface-container-low: #141624;
+  --md-surface-container: #191c2c;
+  --md-surface-container-high: #232639;
+  --md-surface-container-highest: #2e3247;
+  --md-outline: #8f90a3;
+  --md-outline-variant: #45475c;
+  --md-inverse-surface: #e4e6f2;
+  --md-inverse-on-surface: #171927;
+  --md-scrim: #000000;
+}
+
+@theme inline {
+  --color-primary: var(--md-primary);
+  --color-on-primary: var(--md-on-primary);
+  --color-primary-container: var(--md-primary-container);
+  --color-on-primary-container: var(--md-on-primary-container);
+  --color-secondary: var(--md-secondary);
+  --color-on-secondary: var(--md-on-secondary);
+  --color-secondary-container: var(--md-secondary-container);
+  --color-on-secondary-container: var(--md-on-secondary-container);
+  --color-tertiary: var(--md-tertiary);
+  --color-on-tertiary: var(--md-on-tertiary);
+  --color-tertiary-container: var(--md-tertiary-container);
+  --color-on-tertiary-container: var(--md-on-tertiary-container);
+  --color-error: var(--md-error);
+  --color-on-error: var(--md-on-error);
+  --color-error-container: var(--md-error-container);
+  --color-on-error-container: var(--md-on-error-container);
+  --color-background: var(--md-background);
+  --color-on-background: var(--md-on-background);
+  --color-surface: var(--md-surface);
+  --color-on-surface: var(--md-on-surface);
+  --color-surface-variant: var(--md-surface-variant);
+  --color-on-surface-variant: var(--md-on-surface-variant);
+  --color-surface-container-lowest: var(--md-surface-container-lowest);
+  --color-surface-container-low: var(--md-surface-container-low);
+  --color-surface-container: var(--md-surface-container);
+  --color-surface-container-high: var(--md-surface-container-high);
+  --color-surface-container-highest: var(--md-surface-container-highest);
+  --color-outline: var(--md-outline);
+  --color-outline-variant: var(--md-outline-variant);
+  --color-inverse-surface: var(--md-inverse-surface);
+  --color-inverse-on-surface: var(--md-inverse-on-surface);
+  --font-sans: var(--font-google-sans);
+  --font-mono: var(--font-code);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--md-background);
+  color: var(--md-on-surface);
+  font-family: var(--font-google-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+.code-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.code-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--md-surface-container-highest);
+  border-radius: 999px;
+}
+.code-scroll::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+/* Material 3 hareket: fade-through sayfa gecisleri */
+:root {
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.995);
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.page-enter {
+  animation: page-in 320ms var(--ease-emphasized-decelerate) both;
+}
+
+main {
+  view-transition-name: page-content;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(page-content) {
+  animation-duration: 300ms;
+  animation-timing-function: var(--ease-emphasized-decelerate);
+}
+
+::view-transition-old(page-content) {
+  animation: vt-out 180ms var(--ease-emphasized) both;
+}
+
+::view-transition-new(page-content) {
+  animation: vt-in 300ms var(--ease-emphasized-decelerate) both;
+}
+
+/* View Transition desteklenmeyen tarayicilarda giris animasyonunu ac */
+@supports (view-transition-name: root) {
+  .page-enter {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter {
+    animation: none;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-old(page-content),
+  ::view-transition-new(page-content) {
+    animation: none;
+  }
+}
+
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.popup-in {
+  animation: popup-in 280ms var(--ease-emphasized-decelerate) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popup-in {
+    animation: none;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Acilir menu: ustten katlanarak acilir/kapanir (M3 menu hareketi) */
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scaleY(0.9) scaleX(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1) scaleX(1);
+  }
+}
+
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scaleY(0.92) scaleX(0.97);
+  }
+}
+
+.menu-open {
+  animation: menu-in 240ms var(--ease-emphasized) both;
+}
+
+.menu-close {
+  animation: menu-out 170ms var(--ease-emphasized) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-open,
+  .menu-close {
+    animation: none;
+  }
+}
+
+/* M3 dialog: pop ile acilir/kapanir, arka plan yumusakca kararir */
+@keyframes dialog-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.82);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.88);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.dialog-open {
+  animation: dialog-in 260ms var(--ease-emphasized-decelerate) both;
+}
+
+.dialog-close {
+  animation: dialog-out 170ms var(--ease-emphasized) both;
+}
+
+.backdrop-in {
+  animation: backdrop-in 220ms var(--ease-emphasized-decelerate) both;
+}
+
+.backdrop-close {
+  animation: backdrop-out 170ms var(--ease-emphasized) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-open,
+  .dialog-close,
+  .backdrop-in,
+  .backdrop-close {
+    animation: none;
+  }
+}

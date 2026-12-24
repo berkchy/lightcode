@@ -1,0 +1,1 @@
+ALTER TABLE users ALTER COLUMN can_share SET DEFAULT false;
