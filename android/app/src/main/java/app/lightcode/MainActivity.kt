@@ -26,8 +26,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,24 +48,23 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -89,10 +91,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -130,7 +137,6 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class Screen { Home, Detail, Login, Account, MyPosts, Share, Profile, Admin }
-enum class Tab { Home, MyPosts, Share, Account, Admin }
 
 @Composable
 fun LightcodeRoot(activity: MainActivity) {
@@ -171,28 +177,44 @@ fun LightcodeRoot(activity: MainActivity) {
         activity.pendingAuthError = false
         screen = Screen.Account
     }
-    fun navigate(tab: Tab) {
-        when (tab) {
-            Tab.Home -> screen = Screen.Home
-            Tab.MyPosts -> screen = if (token != null) Screen.MyPosts else Screen.Login
-            Tab.Share -> {
-                if (token != null) {
-                    shareInitial = null
-                    shareKey++
-                    screen = Screen.Share
-                } else {
-                    screen = Screen.Login
-                }
-            }
-            Tab.Account -> screen = Screen.Account
-            Tab.Admin -> {
-                val role = me?.role
-                screen = when {
-                    role == "admin" || role == "moderator" -> Screen.Admin
-                    token != null -> Screen.Account
-                    else -> Screen.Login
-                }
-            }
+    fun openMyPosts() {
+        screen = if (token != null) Screen.MyPosts else Screen.Login
+    }
+    fun openShare() {
+        if (token != null) {
+            shareInitial = null
+            shareKey++
+            screen = Screen.Share
+        } else {
+            screen = Screen.Login
+        }
+    }
+    fun openAdmin() {
+        val role = me?.role
+        screen = when {
+            role == "admin" || role == "moderator" -> Screen.Admin
+            token != null -> Screen.Account
+            else -> Screen.Login
+        }
+    }
+    fun openDiscordLogin() {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("$API_BASE/api/mobile/auth/discord"))
+            intent.addCategory(Intent.CATEGORY_BROWSABLE)
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            authError = "Tarayıcı açılamadı. Kod ile girişi deneyebilirsin."
+            screen = Screen.Login
+        }
+    }
+    fun doLogout() {
+        scope.launch {
+            try { api.logout() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+            store.clear()
+            token = null
+            me = null
+            meStats = null
+            screen = Screen.Home
         }
     }
 
@@ -221,41 +243,47 @@ fun LightcodeRoot(activity: MainActivity) {
         }
     }
 
+    // Not: kodu istek bitmeden temizleme; LaunchedEffect key'i degistigi anda
+    // coroutine iptal olur ve giris her zaman basarisiz gorunurdu.
     LaunchedEffect(activity.pendingAuthCode) {
-        val code = activity.pendingAuthCode
-        if (code != null) {
-            activity.pendingAuthCode = null
-            try {
-                val (tok, user) = api.loginWithCode(code)
-                onLoginSuccess(tok, user)
-            } catch (e: Exception) {
-                authError = "Discord girişi tamamlanamadı. Tekrar dene veya kod ile giriş yap."
-                screen = Screen.Login
-            }
+        val code = activity.pendingAuthCode ?: return@LaunchedEffect
+        try {
+            val (tok, user) = api.loginWithCode(code)
+            onLoginSuccess(tok, user)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            authError = "Discord girişi tamamlanamadı. Tekrar dene veya kod ile giriş yap."
+            screen = Screen.Login
+            if (activity.pendingAuthCode == code) activity.pendingAuthCode = null
         }
     }
 
     LaunchedEffect(activity.pendingAuthError) {
         if (activity.pendingAuthError) {
-            activity.pendingAuthError = false
             authError = "Discord girişi tamamlanamadı. Tekrar dene veya kod ile giriş yap."
             screen = Screen.Login
+            activity.pendingAuthError = false
         }
     }
 
-    val isManager = me?.role == "admin" || me?.role == "moderator"
-    val currentTab = when (screen) {
-        Screen.MyPosts -> Tab.MyPosts
-        Screen.Share -> Tab.Share
-        Screen.Account, Screen.Login -> Tab.Account
-        Screen.Admin -> Tab.Admin
-        else -> Tab.Home
+    BackHandler(enabled = screen == Screen.Account) {
+        screen = Screen.Home
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            BottomNav(currentTab, isManager) { tab -> navigate(tab) }
+        topBar = {
+            AppTopBar(
+                me = me,
+                onHome = { screen = Screen.Home },
+                onDiscordLogin = { openDiscordLogin() },
+                onMyPosts = { openMyPosts() },
+                onShare = { openShare() },
+                onAccount = { screen = Screen.Account },
+                onAdmin = { openAdmin() },
+                onLogout = { doLogout() }
+            )
         }
     ) { padding ->
         Box(
@@ -267,11 +295,8 @@ fun LightcodeRoot(activity: MainActivity) {
                 Screen.Home -> HomeScreen(
                     api = api,
                     token = token,
-                    me = me,
                     onOpenPost = { openDetail(it) },
-                    onLogin = { screen = Screen.Login },
-                    onShare = { navigate(Tab.Share) },
-                    onAccount = { screen = Screen.Account }
+                    onShare = { openShare() }
                 )
                 Screen.Detail -> key(detailSlug) {
                     DetailScreen(
@@ -290,11 +315,7 @@ fun LightcodeRoot(activity: MainActivity) {
                     authError = authError,
                     onBack = { screen = Screen.Home },
                     onSuccess = { tok, user -> onLoginSuccess(tok, user) },
-                    onDiscordLogin = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("$API_BASE/api/mobile/auth/discord"))
-                        intent.addCategory(Intent.CATEGORY_BROWSABLE)
-                        context.startActivity(intent)
-                    }
+                    onDiscordLogin = { openDiscordLogin() }
                 )
                 Screen.Account -> AccountScreen(
                     token = token,
@@ -304,19 +325,10 @@ fun LightcodeRoot(activity: MainActivity) {
                     onRetry = { meRefresh++ },
                     onLogin = { screen = Screen.Login },
                     onMyPosts = { screen = Screen.MyPosts },
-                    onShare = { navigate(Tab.Share) },
+                    onShare = { openShare() },
                     onAdmin = { screen = Screen.Admin },
                     onOwnProfile = { me?.let { openProfile(it.username) } },
-                    onLogout = {
-                        scope.launch {
-                            try { api.logout() } catch (e: Exception) { }
-                            store.clear()
-                            token = null
-                            me = null
-                            meStats = null
-                            screen = Screen.Home
-                        }
-                    },
+                    onLogout = { doLogout() },
                     onDeleteAccount = {
                         scope.launch {
                             try { api.deleteAccount() } catch (e: Exception) { }
@@ -374,33 +386,195 @@ fun LightcodeRoot(activity: MainActivity) {
 }
 
 @Composable
-fun BottomNav(current: Tab, showAdmin: Boolean, onNavigate: (Tab) -> Unit) {
+fun AppTopBar(
+    me: MeUser?,
+    onHome: () -> Unit,
+    onDiscordLogin: () -> Unit,
+    onMyPosts: () -> Unit,
+    onShare: () -> Unit,
+    onAccount: () -> Unit,
+    onAdmin: () -> Unit,
+    onLogout: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
-    NavigationBar(containerColor = colors.surfaceContainer) {
-        val items = mutableListOf(
-            Triple(Tab.Home, "Ana Sayfa", Icons.Filled.Home),
-            Triple(Tab.MyPosts, "Kodlarım", Icons.Filled.List),
-            Triple(Tab.Share, "Paylaş", Icons.Filled.Add),
-            Triple(Tab.Account, "Hesabım", Icons.Filled.Person)
-        )
-        if (showAdmin) {
-            items.add(Triple(Tab.Admin, "Yönetim", Icons.Filled.Settings))
-        }
-        items.forEach { (tab, label, icon) ->
-            NavigationBarItem(
-                selected = current == tab,
-                onClick = { onNavigate(tab) },
-                icon = { Icon(icon, contentDescription = label) },
-                label = { Text(label) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = colors.onPrimaryContainer,
-                    indicatorColor = colors.primaryContainer,
-                    selectedTextColor = colors.primary,
-                    unselectedIconColor = colors.onSurfaceVariant,
-                    unselectedTextColor = colors.onSurfaceVariant
-                )
+    var menuOpen by remember { mutableStateOf(false) }
+    val isManager = me?.role == "admin" || me?.role == "moderator"
+
+    Column(modifier = Modifier.background(colors.background)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                painter = painterResource(R.drawable.logo),
+                contentDescription = "Lightcode logosu",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onHome() }
             )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onHome() }
+            ) {
+                Text(
+                    text = buildAnnotatedString {
+                        append("Light")
+                        withStyle(SpanStyle(color = colors.primary)) { append("code") }
+                    },
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = "Kodunun tek değer gördüğü yer Lightcode A.Ş.",
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onSurfaceVariant.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            if (me != null) {
+                Box {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { menuOpen = true }
+                            .padding(4.dp)
+                    ) {
+                        RemoteAvatar(
+                            url = me.avatarUrl,
+                            name = me.displayName,
+                            size = 36.dp,
+                            modifier = Modifier.clip(CircleShape)
+                        )
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "Hesap menüsü",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.width(280.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        containerColor = colors.surfaceContainerHigh
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            RemoteAvatar(me.avatarUrl, me.displayName, 44.dp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    me.displayName,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "@${me.username}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(color = colors.primaryContainer, shape = RoundedCornerShape(50)) {
+                                Text(
+                                    roleLabel(me.role),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                        DropdownMenuItem(
+                            text = { Text("Kodlarım", fontWeight = FontWeight.Medium) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.List, contentDescription = null, tint = colors.onSurfaceVariant)
+                            },
+                            onClick = { menuOpen = false; onMyPosts() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Kod Paylaş", fontWeight = FontWeight.Medium) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Add, contentDescription = null, tint = colors.onSurfaceVariant)
+                            },
+                            onClick = { menuOpen = false; onShare() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Hesabım", fontWeight = FontWeight.Medium) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Person, contentDescription = null, tint = colors.onSurfaceVariant)
+                            },
+                            onClick = { menuOpen = false; onAccount() }
+                        )
+                        if (isManager) {
+                            DropdownMenuItem(
+                                text = { Text("Yönetim", fontWeight = FontWeight.Medium) },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Settings, contentDescription = null, tint = colors.onSurfaceVariant)
+                                },
+                                onClick = { menuOpen = false; onAdmin() }
+                            )
+                        }
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                        DropdownMenuItem(
+                            text = { Text("Çıkış Yap", fontWeight = FontWeight.Medium, color = colors.error) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.ExitToApp, contentDescription = null, tint = colors.error)
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onLogout()
+                            }
+                        )
+                    }
+                }
+            } else {
+                Button(
+                    onClick = onDiscordLogin,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(
+                        "Giriş Yap",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
     }
 }
 
@@ -408,11 +582,8 @@ fun BottomNav(current: Tab, showAdmin: Boolean, onNavigate: (Tab) -> Unit) {
 fun HomeScreen(
     api: ApiClient,
     token: String?,
-    me: MeUser?,
     onOpenPost: (String) -> Unit,
-    onLogin: () -> Unit,
-    onShare: () -> Unit,
-    onAccount: () -> Unit
+    onShare: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var typeIdx by remember { mutableIntStateOf(0) }
@@ -437,57 +608,6 @@ fun HomeScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Üst bar (site ile aynı)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                painter = painterResource(R.drawable.logo),
-                contentDescription = "Lightcode logosu",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(14.dp))
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row {
-                    Text("Light", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("code", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                }
-                Text(
-                    text = "Kodunun tek değer gördüğü yer Lightcode A.Ş.",
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-            }
-            IconButton(onClick = { refreshKey++ }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (me != null) {
-                RemoteAvatar(
-                    url = me.avatarUrl,
-                    name = me.displayName,
-                    size = 36.dp,
-                    modifier = Modifier.clip(CircleShape).clickable { onAccount() }
-                )
-            } else {
-                FilledTonalButton(
-                    onClick = onLogin,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-                ) {
-                    Text("Giriş Yap", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
         // Hap arama çubuğu
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -561,14 +681,19 @@ fun HomeScreen(
                             .clip(RoundedCornerShape(50))
                             .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                             .clickable { sortIdx = i }
-                            .padding(vertical = 9.dp),
+                            .padding(horizontal = 4.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                            text = label,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
                 }

@@ -5,6 +5,7 @@ import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { mobileLoginCodes, users } from "@/lib/db/schema";
 import { exchangeCode, fetchDiscordProfile } from "@/lib/discord";
+import { parseOAuthState } from "@/lib/oauth-state";
 import {
   createSession,
   isSecureRequest,
@@ -12,6 +13,34 @@ import {
 } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
+
+function mobileLanding(query: string): NextResponse {
+  const target = `lightcode://auth?${query}`;
+  const isError = query.includes("error");
+  const html = `<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightcode</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0A0C16;color:#E4E6F2;font-family:system-ui,sans-serif;padding:24px;box-sizing:border-box}
+.card{text-align:center;max-width:340px}
+p{color:#C4C6D8;line-height:1.5}
+a{display:inline-block;margin-top:16px;background:#B9C6FF;color:#00218A;font-weight:600;text-decoration:none;padding:14px 28px;border-radius:999px}
+</style></head><body>
+<div class="card">
+<h2>${isError ? "Giriş tamamlanamadı" : "Giriş başarılı"}</h2>
+<p>${isError ? "Uygulamaya dönüp tekrar deneyebilir veya kod ile giriş yapabilirsin." : "Uygulamaya dönüyorsun..."}</p>
+<a href="${target}">Uygulamaya Dön</a>
+</div>
+<script>setTimeout(function(){window.location.href="${target}";},350);</script>
+</body></html>`;
+  return new NextResponse(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
 
 function timingSafeEqualString(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -27,20 +56,28 @@ export async function GET(req: Request) {
   const cookieStore = await cookies();
   const expectedState = cookieStore.get("oauth_state")?.value;
   cookieStore.delete("oauth_state");
-  const mobileFlow = cookieStore.get("mobile_flow")?.value === "1";
-  if (mobileFlow) cookieStore.delete("mobile_flow");
+  const cookieMobileFlow = cookieStore.get("mobile_flow")?.value === "1";
+  if (cookieMobileFlow) cookieStore.delete("mobile_flow");
 
-  const homeUrl = new URL("/?hata=discord", req.url);
-  const failUrl = mobileFlow
-    ? new URL("lightcode://auth?error=discord")
-    : homeUrl;
-  if (!code || !state || !expectedState) {
-    console.error("AUTH_CALLBACK_FAIL missing_params");
-    return NextResponse.redirect(failUrl);
-  }
-  if (!timingSafeEqualString(state, expectedState)) {
-    console.error("AUTH_CALLBACK_FAIL state_mismatch");
-    return NextResponse.redirect(failUrl);
+  // Akis bilgisi imzali state'in icinde tasinir; cookie kaybolsa bile
+  // (or. Discord uygulamasi arada acilirsa) mobil akis yine taninir.
+  const signedFlow = state ? parseOAuthState(state) : null;
+  const mobileFlow = signedFlow === "mobile" || cookieMobileFlow;
+  const stateOk =
+    signedFlow !== null ||
+    (!!expectedState &&
+      !!state &&
+      timingSafeEqualString(state, expectedState));
+
+  if (!code || !state || !stateOk) {
+    console.error(
+      "AUTH_CALLBACK_FAIL",
+      !code || !state ? "missing_params" : "state_mismatch",
+      "mobile=" + String(mobileFlow),
+    );
+    return mobileFlow
+      ? mobileLanding("error=discord")
+      : NextResponse.redirect(new URL("/?hata=discord", req.url));
   }
 
   try {
@@ -104,9 +141,7 @@ export async function GET(req: Request) {
         codeHash,
         expiresAt: new Date(Date.now() + 5 * 60 * 1000),
       });
-      return NextResponse.redirect(
-        new URL(`lightcode://auth?code=${codeValue}`),
-      );
+      return mobileLanding(`code=${codeValue}`);
     }
 
     return NextResponse.redirect(new URL("/panel/kodlarim", req.url));
@@ -116,6 +151,8 @@ export async function GET(req: Request) {
       "AUTH_CALLBACK_FAIL",
       message.startsWith("discord_") ? message : "internal_error",
     );
-    return NextResponse.redirect(failUrl);
+    return mobileFlow
+      ? mobileLanding("error=discord")
+      : NextResponse.redirect(new URL("/?hata=discord", req.url));
   }
 }
