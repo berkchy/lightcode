@@ -122,6 +122,13 @@ fun LoginScreen(
             shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5865F2), contentColor = Color.White)
         ) {
+            Icon(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.ic_discord),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
             Text("Discord ile Giriş Yap", fontWeight = FontWeight.SemiBold)
         }
 

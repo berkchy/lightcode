@@ -625,6 +625,13 @@ fun AppTopBar(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                     modifier = Modifier.height(40.dp)
                 ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_discord),
+                        contentDescription = null,
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         "Giriş Yap",
                         fontSize = 14.sp,
