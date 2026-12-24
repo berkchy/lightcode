@@ -1,10 +1,10 @@
 [package]
 name = "lightcode_android"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "Lightcode Android uygulamasi (dev-0.01)"
+description = "Lightcode Android uygulamasi (dev-0.02)"
 
 [lib]
 crate-type = ["cdylib", "lib"]

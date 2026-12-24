@@ -368,12 +368,7 @@ impl LightcodeApp {
                             .allocate_response(Vec2::splat(64.0), egui::Sense::hover())
                             .rect;
                         draw_heart(ui, rect.center(), 64.0, PRIMARY);
-                        ui.label(
-                            RichText::new("Giriş Yap")
-                                .size(26.0)
-                                .strong()
-                                .color(ON_SURFACE),
-                        );
+                        ui.label(btext("Giriş Yap", 26.0, ON_SURFACE));
                         ui.label(
                             RichText::new("Lightcode hesabınla devam et")
                                 .color(ON_SURFACE_VARIANT),
@@ -421,11 +416,11 @@ impl LightcodeApp {
                     ui.add_space(12.0);
                     let label = if self.login_loading { "Giriş Yapılıyor..." } else { "Giriş Yap" };
                     if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(label).strong().color(ON_PRIMARY),
-                            )
-                            .fill(PRIMARY),
+                        .add_sized(
+                            [ui.available_width(), 48.0],
+                            egui::Button::new(mtext(label, 15.0, ON_PRIMARY))
+                                .fill(PRIMARY)
+                                .corner_radius(CornerRadius::same(255)),
                         )
                         .clicked()
                     {
@@ -458,12 +453,7 @@ impl LightcodeApp {
 
         egui::Panel::top("account_bar").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Hesabım")
-                        .size(20.0)
-                        .strong()
-                        .color(ON_SURFACE),
-                );
+                ui.label(btext("Hesabım", 20.0, ON_SURFACE));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if self.token.is_some()
                         && ui.button(RichText::new("Yenile").color(PRIMARY)).clicked()
@@ -537,9 +527,9 @@ impl LightcodeApp {
 
                     card_frame().show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            initials_avatar(ui, &display, 56.0, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER);
+                            avatar_from_url(ui, &user.avatar_url, &display, 56.0);
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(&display).size(20.0).strong().color(ON_SURFACE));
+                                ui.label(btext(&display, 20.0, ON_SURFACE));
                                 ui.label(RichText::new(format!("@{username}")).color(ON_SURFACE_VARIANT));
                                 egui::Frame::new()
                                     .fill(PRIMARY_CONTAINER)
@@ -722,7 +712,7 @@ impl LightcodeApp {
 
         egui::Panel::top("my_posts_bar").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Kodlarım").size(20.0).strong().color(ON_SURFACE));
+                ui.label(btext("Kodlarım", 20.0, ON_SURFACE));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button(RichText::new("Yenile").color(PRIMARY)).clicked() {
                         refresh = true;
@@ -879,12 +869,11 @@ impl LightcodeApp {
 
         let editing = self.editing_post_id.is_some();
         egui::Panel::top("share_bar").show(ui, |ui| {
-            ui.label(
-                RichText::new(if editing { "Kodu Düzenle" } else { "Kod Paylaş" })
-                    .size(20.0)
-                    .strong()
-                    .color(ON_SURFACE),
-            );
+            ui.label(btext(
+                if editing { "Kodu Düzenle" } else { "Kod Paylaş" },
+                20.0,
+                ON_SURFACE,
+            ));
         });
 
         egui::CentralPanel::default().show(ui, |ui| {
@@ -928,8 +917,7 @@ impl LightcodeApp {
                     ui.horizontal_wrapped(|ui| {
                         let labels = ["BDScript", "BDScript 2", "BDScript Unstable"];
                         for (i, label) in labels.iter().enumerate() {
-                            if ui
-                                .selectable_label(self.form_script_idx == i, *label)
+                            if pill_chip(ui, label, self.form_script_idx == i, PRIMARY, ON_PRIMARY)
                                 .clicked()
                             {
                                 script_clicked = Some(i);
@@ -1051,11 +1039,11 @@ impl LightcodeApp {
                         "Kodu Paylaş"
                     };
                     if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(btn_label).strong().color(ON_PRIMARY),
-                            )
-                            .fill(PRIMARY),
+                        .add_sized(
+                            [ui.available_width(), 48.0],
+                            egui::Button::new(mtext(btn_label, 15.0, ON_PRIMARY))
+                                .fill(PRIMARY)
+                                .corner_radius(CornerRadius::same(255)),
                         )
                         .clicked()
                     {
@@ -1137,9 +1125,9 @@ impl LightcodeApp {
 
                     card_frame().show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            initials_avatar(ui, &display, 56.0, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER);
+                            avatar_from_url(ui, &profile.avatar_url, &display, 56.0);
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(&display).size(20.0).strong().color(ON_SURFACE));
+                                ui.label(btext(&display, 20.0, ON_SURFACE));
                                 ui.label(RichText::new(format!("@{}", profile.username)).color(ON_SURFACE_VARIANT));
                                 ui.label(RichText::new(format!("{} · {joined}", role_label(&profile.role))).size(13.0).color(ON_SURFACE_VARIANT));
                             });
@@ -1225,12 +1213,12 @@ impl LightcodeApp {
         let mut retry_admin = false;
 
         egui::Panel::top("admin_bar").show(ui, |ui| {
-            ui.label(RichText::new("Yönetim Paneli").size(20.0).strong().color(ON_SURFACE));
-            ui.horizontal(|ui| {
-                if ui.selectable_label(self.admin_tab_users, "Kullanıcılar").clicked() {
+            ui.label(btext("Yönetim Paneli", 20.0, ON_SURFACE));
+            ui.horizontal_wrapped(|ui| {
+                if pill_chip(ui, "Kullanıcılar", self.admin_tab_users, PRIMARY, ON_PRIMARY).clicked() {
                     self.admin_tab_users = true;
                 }
-                if ui.selectable_label(!self.admin_tab_users, "Kodlar").clicked() {
+                if pill_chip(ui, "Kodlar", !self.admin_tab_users, PRIMARY, ON_PRIMARY).clicked() {
                     self.admin_tab_users = false;
                 }
             });
@@ -1286,7 +1274,7 @@ impl LightcodeApp {
                             let uid = user.id.clone();
                             card_frame().show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    initials_avatar(ui, &display, 40.0, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER);
+                                    avatar_from_url(ui, &user.avatar_url, &display, 40.0);
                                     ui.vertical(|ui| {
                                         ui.label(RichText::new(&display).strong().color(ON_SURFACE));
                                         ui.label(RichText::new(format!("@{}", user.username)).size(13.0).color(ON_SURFACE_VARIANT));
@@ -1303,11 +1291,10 @@ impl LightcodeApp {
                                     .color(ON_SURFACE_VARIANT),
                                 );
                                 if me_is_admin {
-                                    ui.horizontal(|ui| {
+                                    ui.horizontal_wrapped(|ui| {
                                         let roles = [("user", "Üye"), ("moderator", "Moderatör"), ("admin", "Yönetici")];
                                         for (value, label) in roles {
-                                            if ui
-                                                .selectable_label(user.role == value, label)
+                                            if pill_chip(ui, label, user.role == value, PRIMARY, ON_PRIMARY)
                                                 .clicked()
                                             {
                                                 patch_user = Some((

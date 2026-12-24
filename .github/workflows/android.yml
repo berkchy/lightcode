@@ -64,21 +64,21 @@ jobs:
           APK=$(find android/target -name '*.apk' -path '*release*' | head -1)
           echo "Bulunan APK: $APK"
           apksigner verify --print-certs "$APK" | head -5
-          cp "$APK" lightcode-dev-0.01.apk
-          ls -lh lightcode-dev-0.01.apk
+          cp "$APK" lightcode-dev-0.02.apk
+          ls -lh lightcode-dev-0.02.apk
 
       - name: Artifact yukle
         uses: actions/upload-artifact@v4
         with:
-          name: lightcode-dev-0.01
-          path: lightcode-dev-0.01.apk
+          name: lightcode-dev-0.02
+          path: lightcode-dev-0.02.apk
 
       - name: Release'e yayinla (dev-build tag)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-build
-          name: dev-0.01
+          name: dev-0.02
           prerelease: true
-          files: lightcode-dev-0.01.apk
+          files: lightcode-dev-0.02.apk
           fail_on_unmatched_files: true

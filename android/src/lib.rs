@@ -1,7 +1,9 @@
 mod screens;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -13,7 +15,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 const API_BASE: &str = "https://xlightcode.vercel.app";
-const APP_VERSION: &str = "dev-0.01";
+const APP_VERSION: &str = "dev-0.02";
 
 // Material 3 dark tonal palet (web ile ayni tokenlar)
 const SURFACE: Color32 = Color32::from_rgb(0x11, 0x13, 0x1f);
@@ -370,6 +372,19 @@ where
     }
 }
 
+fn percent_encode(input: &str) -> String {
+    let mut out = String::new();
+    for byte in input.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 fn spawn_req<T, F>(ctx: &egui::Context, job: F) -> Receiver<Result<T, String>>
 where
     T: Send + 'static,
@@ -437,8 +452,151 @@ fn initials_avatar(ui: &mut egui::Ui, name: &str, size: f32, bg: Color32, fg: Co
     );
 }
 
+fn mtext(text: &str, size: f32, color: Color32) -> RichText {
+    RichText::new(text.to_string())
+        .font(FontFamily::Name("sans_medium".into()))
+        .size(size)
+        .color(color)
+}
+
+fn btext(text: &str, size: f32, color: Color32) -> RichText {
+    RichText::new(text.to_string())
+        .font(FontFamily::Name("sans_bold".into()))
+        .size(size)
+        .color(color)
+}
+
+fn avatar_cache() -> &'static Mutex<HashMap<String, Option<TextureHandle>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<TextureHandle>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn avatar_pending() -> &'static Mutex<HashMap<String, Receiver<Result<Vec<u8>, String>>>> {
+    static PENDING: OnceLock<Mutex<HashMap<String, Receiver<Result<Vec<u8>, String>>>>> =
+        OnceLock::new();
+    PENDING.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn draw_circle_image(ui: &egui::Ui, texture_id: egui::TextureId, rect: Rect) {
+    let center = rect.center();
+    let r = rect.width().min(rect.height()) / 2.0;
+    let mut mesh = egui::epaint::Mesh::with_texture(texture_id);
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: center,
+        uv: Pos2::new(0.5, 0.5),
+        color: Color32::WHITE,
+    });
+    let segs = 28;
+    for i in 0..=segs {
+        let a = i as f32 / segs as f32 * std::f32::consts::TAU;
+        let dir = Vec2::from_angle(a);
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: center + dir * r,
+            uv: Pos2::new(0.5, 0.5) + dir * 0.5,
+            color: Color32::WHITE,
+        });
+    }
+    for i in 1..=segs {
+        mesh.indices.push(0);
+        mesh.indices.push(i);
+        mesh.indices.push(i + 1);
+    }
+    ui.painter()
+        .add(egui::Shape::Mesh(std::sync::Arc::new(mesh)));
+}
+
+fn avatar_from_url(ui: &mut egui::Ui, url: &str, name: &str, size: f32) {
+    if !url.is_empty() {
+        let mut completed: Option<Option<TextureHandle>> = None;
+        let mut remove_pending = false;
+        {
+            let pending = avatar_pending().lock().unwrap();
+            if let Some(rx) = pending.get(url) {
+                match rx.try_recv() {
+                    Ok(Ok(bytes)) => {
+                        if let Ok(img) = image::load_from_memory(&bytes) {
+                            let img = img.to_rgba8();
+                            let (w, h) = (img.width() as usize, img.height() as usize);
+                            let tex = ui.ctx().load_texture(
+                                "avatar",
+                                egui::ColorImage::from_rgba_unmultiplied([w, h], img.as_raw()),
+                                egui::TextureOptions::LINEAR,
+                            );
+                            completed = Some(Some(tex));
+                        } else {
+                            completed = Some(None);
+                        }
+                        remove_pending = true;
+                    }
+                    Ok(Err(_)) => {
+                        completed = Some(None);
+                        remove_pending = true;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        completed = Some(None);
+                        remove_pending = true;
+                    }
+                    Err(_) => {}
+                }
+            }
+        }
+        if remove_pending {
+            avatar_pending().lock().unwrap().remove(url);
+            if let Some(v) = completed {
+                avatar_cache()
+                    .lock()
+                    .unwrap()
+                    .insert(url.to_string(), v);
+            }
+        }
+        let cached_tex_id = {
+            let cache = avatar_cache().lock().unwrap();
+            cache.get(url).and_then(|o| o.as_ref().map(|t| t.id()))
+        };
+        if let Some(tex_id) = cached_tex_id {
+            let rect = ui
+                .allocate_response(Vec2::splat(size), egui::Sense::hover())
+                .rect;
+            draw_circle_image(ui, tex_id, rect);
+            return;
+        }
+        let in_cache = avatar_cache().lock().unwrap().contains_key(url);
+        if !in_cache {
+            let pending_exists = avatar_pending().lock().unwrap().contains_key(url);
+            if !pending_exists {
+                let (tx, rx) = channel();
+                avatar_pending()
+                    .lock()
+                    .unwrap()
+                    .insert(url.to_string(), rx);
+                let url_owned = url.to_string();
+                std::thread::spawn(move || {
+                    use std::io::Read as _;
+                    let result = (|| -> Result<Vec<u8>, String> {
+                        let agent = ureq::AgentBuilder::new()
+                            .timeout(Duration::from_secs(15))
+                            .build();
+                        let mut resp = agent
+                            .get(&url_owned)
+                            .call()
+                            .map_err(|e| e.to_string())?;
+                        let mut buf = Vec::new();
+                        resp.into_reader()
+                            .read_to_end(&mut buf)
+                            .map_err(|e| e.to_string())?;
+                        Ok(buf)
+                    })();
+                    let _ = tx.send(result);
+                });
+                ui.ctx().request_repaint_after(Duration::from_millis(400));
+            }
+        }
+    }
+    initials_avatar(ui, name, size, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER);
+}
+
 fn avatar(ui: &mut egui::Ui, author: &ApiAuthor, size: f32) {
-    initials_avatar(ui, display_name(author), size, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER);
+    avatar_from_url(ui, &author.avatar_url, display_name(author), size);
 }
 
 fn cubic_point(p0: Pos2, p1: Pos2, p2: Pos2, p3: Pos2, t: f32) -> Pos2 {
@@ -503,7 +661,42 @@ fn card_frame() -> egui::Frame {
         .fill(SURFACE_CONTAINER_LOW)
         .stroke(Stroke::new(1.0, OUTLINE_VARIANT_50))
         .corner_radius(CornerRadius::same(24))
-        .inner_margin(Margin::same(16))
+        .inner_margin(Margin::same(20))
+}
+
+fn pill_chip(
+    ui: &mut egui::Ui,
+    label: &str,
+    selected: bool,
+    selected_fill: Color32,
+    selected_fg: Color32,
+) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(
+        label.to_string(),
+        egui::FontId::proportional(14.0),
+        ON_SURFACE,
+    );
+    let w = galley.size().x + 34.0;
+    let resp = ui.allocate_response(Vec2::new(w, 38.0), egui::Sense::click());
+    let rect = resp.rect;
+    if selected {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(19), selected_fill);
+    } else {
+        ui.painter().add(egui::Shape::rect_stroke(
+            rect,
+            CornerRadius::same(19),
+            Stroke::new(1.0, OUTLINE_VARIANT_50),
+        ));
+    }
+    ui.painter().text(
+        rect.center(),
+        ALIGN_CENTER_CENTER,
+        label.to_string(),
+        egui::FontId::new(14.0, FontFamily::Name("sans_medium".into())),
+        if selected { selected_fg } else { ON_SURFACE_VARIANT },
+    );
+    resp
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -640,6 +833,14 @@ impl LightcodeApp {
             .entry(FontFamily::Proportional)
             .or_default()
             .insert(0, "google_sans".into());
+        fonts.families.insert(
+            FontFamily::Name("sans_medium".into()),
+            vec!["google_sans_medium".into()],
+        );
+        fonts.families.insert(
+            FontFamily::Name("sans_bold".into()),
+            vec!["google_sans_bold".into()],
+        );
         cc.egui_ctx.set_fonts(fonts);
 
         let mut visuals = egui::Visuals::dark();
@@ -812,13 +1013,14 @@ impl LightcodeApp {
         self.posts_loading = true;
         self.posts_error = None;
         let token = self.token.clone();
+        let q = self.search.trim().to_string();
+        let url = if q.is_empty() {
+            format!("{API_BASE}/api/posts?limit=100")
+        } else {
+            format!("{API_BASE}/api/posts?limit=100&q={}", percent_encode(&q))
+        };
         self.posts_rx = Some(spawn_req(ctx, move || {
-            http_json::<Vec<ApiPost>>(
-                "GET",
-                &format!("{API_BASE}/api/posts?limit=100"),
-                token.as_deref(),
-                None,
-            )
+            http_json::<Vec<ApiPost>>("GET", &url, token.as_deref(), None)
         }));
     }
 
@@ -1187,13 +1389,8 @@ impl LightcodeApp {
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.label(RichText::new("Light").size(18.0).strong().color(ON_SURFACE));
-                        ui.label(
-                            RichText::new("code")
-                                .size(18.0)
-                                .strong()
-                                .color(PRIMARY),
-                        );
+                        ui.label(mtext("Light", 18.0, ON_SURFACE));
+                        ui.label(mtext("code", 18.0, PRIMARY));
                     });
                     let slogan_color = Color32::from_rgba_unmultiplied(
                         ON_SURFACE_VARIANT.r(),
@@ -1217,35 +1414,97 @@ impl LightcodeApp {
                 });
             });
             ui.add_space(10.0);
-            ui.label(RichText::new("Kod ara").color(ON_SURFACE_VARIANT));
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .hint_text("Kod ara...")
-                    .desired_width(f32::INFINITY),
-            );
-            ui.add_space(8.0);
+            // Hap arama cubugu (sitedeki gibi)
+            let mut do_search = false;
+            egui::Frame::new()
+                .fill(SURFACE_CONTAINER_HIGH)
+                .stroke(Stroke::new(1.0, OUTLINE_VARIANT_50))
+                .corner_radius(CornerRadius::same(255))
+                .inner_margin(Margin {
+                    left: 16,
+                    right: 6,
+                    top: 5,
+                    bottom: 5,
+                })
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let rect = ui
+                            .allocate_response(Vec2::splat(20.0), egui::Sense::hover())
+                            .rect;
+                        let c = rect.center();
+                        ui.painter().circle_stroke(
+                            c,
+                            5.0,
+                            Stroke::new(2.0, ON_SURFACE_VARIANT),
+                        );
+                        seg(
+                            ui,
+                            Pos2::new(c.x + 3.5, c.y + 3.5),
+                            Pos2::new(c.x + 8.0, c.y + 8.0),
+                            ON_SURFACE_VARIANT,
+                        );
+                        let avail = ui.available_width();
+                        let resp = ui.add(
+                            egui::TextEdit::singleline(&mut self.search)
+                                .hint_text("Kod ara...")
+                                .frame(egui::Frame::none())
+                                .desired_width((avail * 0.62).max(80.0)),
+                        );
+                        if resp.lost_focus()
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        {
+                            do_search = true;
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(mtext("Ara", 14.0, ON_PRIMARY))
+                                    .fill(PRIMARY)
+                                    .corner_radius(CornerRadius::same(255)),
+                            )
+                            .clicked()
+                        {
+                            do_search = true;
+                        }
+                    });
+                });
+            if do_search {
+                refresh_posts = true;
+            }
+            ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 let labels = ["Tümü", "BDScript", "BDScript 2", "BDScript Unstable"];
                 for (i, label) in labels.iter().enumerate() {
-                    if ui
-                        .selectable_label(self.home_type_idx == i, *label)
-                        .clicked()
+                    if pill_chip(
+                        ui,
+                        label,
+                        self.home_type_idx == i,
+                        PRIMARY,
+                        ON_PRIMARY,
+                    )
+                    .clicked()
                     {
                         type_clicked = Some(i);
                     }
                 }
             });
+            ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 let labels = ["En Yeni", "Çok Görüntülenen", "Çok Beğenilen"];
                 for (i, label) in labels.iter().enumerate() {
-                    if ui
-                        .selectable_label(self.home_sort_idx == i, *label)
-                        .clicked()
+                    if pill_chip(
+                        ui,
+                        label,
+                        self.home_sort_idx == i,
+                        SURFACE_CONTAINER_HIGHEST,
+                        ON_SURFACE,
+                    )
+                    .clicked()
                     {
                         sort_clicked = Some(i);
                     }
                 }
             });
+            ui.separator();
         });
         if refresh_posts {
             self.fetch_posts(&ctx);
@@ -1259,6 +1518,7 @@ impl LightcodeApp {
 
         let mut clicked_slug: Option<String> = None;
         let mut retry_posts = false;
+        let mut go_share_empty = false;
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
@@ -1324,22 +1584,42 @@ impl LightcodeApp {
                     }
 
                     if filtered.is_empty() {
+                        let truly_empty = query.is_empty()
+                            && self
+                                .posts
+                                .as_ref()
+                                .map(|p| p.is_empty())
+                                .unwrap_or(false);
                         ui.vertical_centered(|ui| {
                             ui.add_space(48.0);
-                            let rect = ui
-                                .allocate_response(Vec2::splat(56.0), egui::Sense::hover())
-                                .rect;
-                            draw_heart(ui, rect.center(), 56.0, ON_SURFACE_VARIANT);
-                            ui.label(
-                                RichText::new("Kod bulunamadı")
-                                    .size(18.0)
-                                    .strong()
-                                    .color(ON_SURFACE),
-                            );
-                            ui.label(
-                                RichText::new("Arama sonucuna uygun kod yok.")
-                                    .color(ON_SURFACE_VARIANT),
-                            );
+                            if truly_empty {
+                                ui.label(btext("Henüz kod yok", 20.0, ON_SURFACE));
+                                ui.add_space(12.0);
+                                if ui
+                                    .add(
+                                        egui::Button::new(mtext(
+                                            "Kod Paylaş",
+                                            15.0,
+                                            ON_PRIMARY,
+                                        ))
+                                        .fill(PRIMARY)
+                                        .corner_radius(CornerRadius::same(255)),
+                                    )
+                                    .clicked()
+                                {
+                                    go_share_empty = true;
+                                }
+                            } else {
+                                let rect = ui
+                                    .allocate_response(Vec2::splat(56.0), egui::Sense::hover())
+                                    .rect;
+                                draw_heart(ui, rect.center(), 56.0, ON_SURFACE_VARIANT);
+                                ui.label(btext("Kod bulunamadı", 18.0, ON_SURFACE));
+                                ui.label(
+                                    RichText::new("Arama sonucuna uygun kod yok.")
+                                        .color(ON_SURFACE_VARIANT),
+                                );
+                            }
                         });
                         return;
                     }
@@ -1405,6 +1685,9 @@ impl LightcodeApp {
 
         if retry_posts {
             self.fetch_posts(&ctx);
+        }
+        if go_share_empty {
+            self.navigate(NavTab::Share, &ctx);
         }
         if let Some(slug) = clicked_slug {
             self.open_detail(slug, &ctx);
@@ -1482,12 +1765,7 @@ impl LightcodeApp {
                     let Some(detail) = &self.detail else {
                         return;
                     };
-                    ui.label(
-                        RichText::new(&detail.title)
-                            .size(24.0)
-                            .strong()
-                            .color(ON_SURFACE),
-                    );
+                    ui.label(btext(&detail.title, 24.0, ON_SURFACE));
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         avatar(ui, &detail.author, 36.0);
@@ -1606,17 +1884,17 @@ impl LightcodeApp {
                     }
 
                     ui.add_space(12.0);
-                    ui.label(
-                        RichText::new("Dosyalar")
-                            .size(18.0)
-                            .strong()
-                            .color(ON_SURFACE),
-                    );
-                    ui.horizontal(|ui| {
+                    ui.label(btext("Dosyalar", 18.0, ON_SURFACE));
+                    ui.horizontal_wrapped(|ui| {
                         for (i, file) in detail.files.iter().enumerate() {
-                            if ui
-                                .selectable_label(i == selected, &file.filename)
-                                .clicked()
+                            if pill_chip(
+                                ui,
+                                &file.filename,
+                                i == selected,
+                                PRIMARY,
+                                ON_PRIMARY,
+                            )
+                            .clicked()
                             {
                                 selected = i;
                             }
@@ -1641,6 +1919,16 @@ impl LightcodeApp {
                         ui.add(
                             egui::TextEdit::multiline(&mut content)
                                 .interactive(false)
+                                .frame(
+                                    egui::Frame::new()
+                                        .fill(SURFACE_CONTAINER_LOWEST)
+                                        .stroke(Stroke::new(
+                                            1.0,
+                                            OUTLINE_VARIANT_50,
+                                        ))
+                                        .corner_radius(CornerRadius::same(16))
+                                        .inner_margin(Margin::same(12)),
+                                )
                                 .font(egui::TextStyle::Monospace)
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(12),
@@ -1650,12 +1938,7 @@ impl LightcodeApp {
                     if !detail.variables.is_empty() {
                         ui.add_space(10.0);
                         card_frame().show(ui, |ui| {
-                            ui.label(
-                                RichText::new("Değişkenler")
-                                    .size(16.0)
-                                    .strong()
-                                    .color(PRIMARY),
-                            );
+                            ui.label(btext("Değişkenler", 16.0, PRIMARY));
                             for entry in &detail.variables {
                                 ui.horizontal(|ui| {
                                     egui::Frame::new()
@@ -1692,12 +1975,7 @@ impl LightcodeApp {
                     // Yorumlar
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("Yorumlar")
-                                .size(18.0)
-                                .strong()
-                                .color(ON_SURFACE),
-                        );
+                        ui.label(btext("Yorumlar", 18.0, ON_SURFACE));
                         ui.label(
                             RichText::new(detail.comment_count.to_string())
                                 .size(13.0)
@@ -1965,12 +2243,7 @@ impl LightcodeApp {
                             .rect;
                         draw_heart(ui, rect.center(), 24.0, PRIMARY);
                         ui.vertical(|ui| {
-                            ui.label(
-                                RichText::new("Kalp Atanlar")
-                                    .size(18.0)
-                                    .strong()
-                                    .color(ON_SURFACE),
-                            );
+                            ui.label(btext("Kalp Atanlar", 18.0, ON_SURFACE));
                             ui.label(
                                 RichText::new(format!("{like_count} beğeni"))
                                     .size(13.0)
