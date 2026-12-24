@@ -55,6 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -663,6 +666,9 @@ fun ShareScreen(
                 OutlinedTextField(
                     value = file.content,
                     onValueChange = { files[i] = file.copy(content = it) },
+                    visualTransformation = VisualTransformation { text ->
+                        TransformedText(buildHighlightedBds(text.text), OffsetMapping.Identity)
+                    },
                     placeholder = { Text("Kod içeriği...") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 4,

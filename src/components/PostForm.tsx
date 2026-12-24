@@ -6,6 +6,7 @@ import { createPost, updatePost } from "@/lib/actions";
 import { SCRIPT_TYPES, type ScriptType } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
 import { MaterialIcon, MATERIAL_PATHS } from "@/components/MaterialIcon";
+import { HighlightedCodeEditor } from "@/components/HighlightedCodeEditor";
 
 interface LocalFile {
   key: string;
@@ -321,19 +322,15 @@ export function PostForm({
                 </div>
               </div>
 
-              <textarea
+              <HighlightedCodeEditor
                 value={file.content}
-                onChange={(event) =>
-                  updateFile(file.key, { content: event.target.value })
-                }
+                onChange={(content) => updateFile(file.key, { content })}
                 placeholder={
                   index === 0
                     ? "// ana kod buraya\n$n author ..."
                     : "// bu dosyanın kodu"
                 }
-                spellCheck={false}
-                className="h-56 w-full resize-y rounded-2xl border border-outline-variant bg-surface-container-lowest p-4 font-mono text-[13px] leading-6 focus:border-primary"
-                aria-label={`${file.filename}.bds kodu`}
+                ariaLabel={`${file.filename}.bds kodu`}
               />
               <p className="mt-2 text-right text-xs text-on-surface-variant">
                 {file.content.length} karakter
