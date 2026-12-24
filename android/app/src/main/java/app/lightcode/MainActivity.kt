@@ -7,6 +7,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -84,6 +102,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -138,6 +157,17 @@ class MainActivity : ComponentActivity() {
 
 enum class Screen { Home, Detail, Login, Account, MyPosts, Share, Profile, Admin }
 
+private data class NavTarget(val screen: Screen, val slug: String?)
+
+/** Ekran gecis yonunu belirleyen hiyerarsi derinligi. */
+private fun navDepth(s: Screen): Int = when (s) {
+    Screen.Home -> 0
+    Screen.Login, Screen.Account -> 1
+    Screen.Detail, Screen.MyPosts, Screen.Admin -> 2
+    Screen.Profile, Screen.Share -> 3
+}
+
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun LightcodeRoot(activity: MainActivity) {
     val context = LocalContext.current
@@ -291,7 +321,37 @@ fun LightcodeRoot(activity: MainActivity) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (screen) {
+            AnimatedContent(
+                targetState = NavTarget(
+                    screen,
+                    if (screen == Screen.Detail) detailSlug else null
+                ),
+                transitionSpec = {
+                    val dur = 320
+                    val easing = FastOutSlowInEasing
+                    val from = navDepth(initialState.screen)
+                    val to = navDepth(targetState.screen)
+                    if (to > from) {
+                        (fadeIn(tween(dur, easing = easing)) +
+                            slideInHorizontally(tween(dur, easing = easing)) { it / 3 }) togetherWith
+                            (fadeOut(tween(dur, easing = easing)) +
+                                slideOutHorizontally(tween(dur, easing = easing)) { -it / 3 })
+                    } else if (to < from) {
+                        (fadeIn(tween(dur, easing = easing)) +
+                            slideInHorizontally(tween(dur, easing = easing)) { -it / 3 }) togetherWith
+                            (fadeOut(tween(dur, easing = easing)) +
+                                slideOutHorizontally(tween(dur, easing = easing)) { it / 3 })
+                    } else {
+                        (fadeIn(tween(dur, easing = easing)) +
+                            scaleIn(tween(dur, easing = easing), initialScale = 0.97f)) togetherWith
+                            (fadeOut(tween(dur, easing = easing)) +
+                                scaleOut(tween(dur, easing = easing), targetScale = 0.97f))
+                    }
+                },
+                label = "ekran-gecisi",
+                modifier = Modifier.fillMaxSize()
+            ) { target ->
+            when (target.screen) {
                 Screen.Home -> HomeScreen(
                     api = api,
                     token = token,
@@ -380,6 +440,7 @@ fun LightcodeRoot(activity: MainActivity) {
                     isAdmin = me?.role == "admin",
                     onBack = { screen = Screen.Account }
                 )
+            }
             }
         }
     }
@@ -578,6 +639,7 @@ fun AppTopBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     api: ApiClient,
@@ -675,11 +737,16 @@ fun HomeScreen(
                 val labels = listOf("En Yeni", "Çok Görüntülenen", "Çok Beğenilen")
                 labels.forEachIndexed { i, label ->
                     val selected = sortIdx == i
+                    val segBg by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+                        animationSpec = tween(250, easing = FastOutSlowInEasing),
+                        label = "segment-$i"
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(50))
-                            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                            .background(segBg)
                             .clickable { sortIdx = i }
                             .padding(horizontal = 4.dp, vertical = 9.dp),
                         contentAlignment = Alignment.Center
@@ -738,7 +805,13 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(posts, key = { it.id }) { post ->
-                    PostCard(post) { onOpenPost(post.slug) }
+                    Box(
+                        modifier = Modifier.animateItemPlacement(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        )
+                    ) {
+                        PostCard(post) { onOpenPost(post.slug) }
+                    }
                 }
                 item { Spacer(modifier = Modifier.height(8.dp)) }
             }
@@ -895,7 +968,7 @@ fun DetailScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
 @Composable
 private fun DetailContent(
     d: PostDetail,
@@ -922,6 +995,14 @@ private fun DetailContent(
     var confirmDeleteComment by remember(d.id) { mutableStateOf<String?>(null) }
     var related by remember(d.scriptType) { mutableStateOf<List<PostSummary>>(emptyList()) }
     val codeScrollState = rememberScrollState()
+    val likeScale by animateFloatAsState(
+        targetValue = if (d.liked) 1.08f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "likeScale"
+    )
     LaunchedEffect(selectedFile, d.id) {
         codeScrollState.scrollTo(0)
     }
@@ -999,10 +1080,15 @@ private fun DetailContent(
                 color = if (d.liked) MaterialTheme.colorScheme.primary else Color.Transparent,
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, if (d.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.combinedClickable(
-                    onClick = { onToggleLike() },
-                    onLongClick = { onShowLikers() }
-                )
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = likeScale
+                        scaleY = likeScale
+                    }
+                    .combinedClickable(
+                        onClick = { onToggleLike() },
+                        onLongClick = { onShowLikers() }
+                    )
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1241,9 +1327,16 @@ private fun DetailContent(
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                         }
-                        if (replyToId == thread.id && me != null) {
+                        AnimatedVisibility(
+                            visible = replyToId == thread.id && me != null,
+                            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                slideInVertically(tween(220, easing = FastOutSlowInEasing)) { -it / 3 },
+                            exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 3 }
+                        ) {
+                            me?.let { currentMe ->
                             Row(modifier = Modifier.fillMaxWidth()) {
-                                RemoteAvatar(me.avatarUrl, me.displayName, 32.dp)
+                                RemoteAvatar(currentMe.avatarUrl, currentMe.displayName, 32.dp)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     OutlinedTextField(
@@ -1269,6 +1362,7 @@ private fun DetailContent(
                                         ) { Text("Yanıtla", fontWeight = FontWeight.SemiBold) }
                                     }
                                 }
+                            }
                             }
                         }
                     }
