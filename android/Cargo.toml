@@ -1,10 +1,10 @@
 [package]
 name = "lightcode_android"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "Lightcode Android uygulamasi (dev-0.00)"
+description = "Lightcode Android uygulamasi (dev-0.01)"
 
 [lib]
 crate-type = ["cdylib", "lib"]
@@ -23,7 +23,7 @@ log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
-ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+ureq = { version = "2", default-features = false, features = ["tls", "json", "charset"] }
 
 [profile.release]
 opt-level = "s"

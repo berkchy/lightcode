@@ -155,11 +155,25 @@ export const postViews = pgTable(
   (table) => [primaryKey({ columns: [table.postId, table.viewerHash] })],
 );
 
+export const mobileLoginCodes = pgTable("mobile_login_codes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   posts: many(posts),
   sessions: many(sessions),
   likes: many(likes),
   comments: many(comments),
+  mobileLoginCodes: many(mobileLoginCodes),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -197,7 +211,18 @@ export const likesRelations = relations(likes, ({ one }) => ({
   post: one(posts, { fields: [likes.postId], references: [posts.id] }),
 }));
 
+export const mobileLoginCodesRelations = relations(
+  mobileLoginCodes,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [mobileLoginCodes.userId],
+      references: [users.id],
+    }),
+  }),
+);
+
 export type User = typeof users.$inferSelect;
+export type MobileLoginCode = typeof mobileLoginCodes.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type PostFile = typeof postFiles.$inferSelect;
 export type PostVariable = typeof postVariables.$inferSelect;

@@ -1,6 +1,6 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,6 +10,7 @@ import {
   comments,
   isScriptType,
   likes,
+  mobileLoginCodes,
   postFiles,
   postVariables,
   posts,
@@ -470,6 +471,23 @@ export async function setPostStatus(formData: FormData): Promise<void> {
     .where(eq(posts.id, postId));
   revalidatePath("/admin");
   revalidatePath("/", "layout");
+}
+
+export async function createMobileLoginCode(): Promise<string> {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Giris yapmalisin.");
+
+  const code = String(randomInt(10_000_000, 100_000_000));
+  const codeHash = createHash("sha256").update(code).digest("hex");
+  await db
+    .delete(mobileLoginCodes)
+    .where(eq(mobileLoginCodes.userId, user.id));
+  await db.insert(mobileLoginCodes).values({
+    userId: user.id,
+    codeHash,
+    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+  });
+  return `${code.slice(0, 4)} ${code.slice(4)}`;
 }
 
 export async function deleteAccount(): Promise<void> {

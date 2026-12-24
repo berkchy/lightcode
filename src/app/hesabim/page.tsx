@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DeleteAccountButton } from "@/components/DangerButtons";
+import { MobileLoginCode } from "@/components/MobileLoginCode";
 import { discordAvatarUrl } from "@/lib/discord";
 import { formatDate } from "@/lib/format";
 import { getCurrentUser } from "@/lib/session";
@@ -77,6 +78,8 @@ export default async function AccountPage() {
         Profil bilgilerin, her Discord girişinde güncel Discord profilinle
         eşitlenir. Bir şeyi değiştirmek için Discord profilini güncelle.
       </p>
+
+      <MobileLoginCode />
 
       <section className="flex flex-col gap-4 rounded-3xl border border-outline-variant/50 bg-surface-container-low p-5">
         <div className="flex flex-wrap items-center gap-3">

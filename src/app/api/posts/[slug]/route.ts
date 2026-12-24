@@ -2,29 +2,33 @@ import { NextResponse } from "next/server";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
+  comments,
   likes as likesTable,
   postFiles,
   posts,
   postVariables,
 } from "@/lib/db/schema";
 import { discordAvatarUrl } from "@/lib/discord";
+import { canModerate } from "@/lib/session";
+import {
+  CORS_HEADERS,
+  getBearerUser,
+  jsonError,
+  optionsResponse,
+} from "@/lib/mobile-auth";
 
 export const dynamic = "force-dynamic";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-};
-
 export function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+  return optionsResponse();
 }
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
+  const me = await getBearerUser(req);
   const post = await db.query.posts.findFirst({
     where: and(eq(posts.slug, slug), eq(posts.status, "published")),
     with: {
@@ -39,11 +43,52 @@ export async function GET(
   });
 
   if (!post) {
-    return NextResponse.json(
-      { error: "Kod bulunamadı." },
-      { status: 404, headers: CORS_HEADERS },
-    );
+    return jsonError(404, "Kod bulunamadı.");
   }
+
+  const isManager = canModerate(me);
+  const canDeleteComment = (authorId: string) =>
+    Boolean(
+      me && (me.id === authorId || me.id === post.authorId || isManager),
+    );
+
+  const postComments = await db.query.comments.findMany({
+    where: eq(comments.postId, post.id),
+    with: { author: true },
+    orderBy: [asc(comments.createdAt)],
+  });
+
+  const threads = postComments
+    .filter((comment) => !comment.parentId)
+    .slice()
+    .reverse()
+    .map((top) => ({
+      id: top.id,
+      content: top.content,
+      createdAt: top.createdAt.toISOString(),
+      author: {
+        username: top.author.username,
+        globalName: top.author.globalName,
+        avatarUrl: discordAvatarUrl(top.author),
+      },
+      canDelete: canDeleteComment(top.authorId),
+      currentUserReplied: postComments.some(
+        (reply) => reply.parentId === top.id && reply.authorId === me?.id,
+      ),
+      replies: postComments
+        .filter((reply) => reply.parentId === top.id)
+        .map((reply) => ({
+          id: reply.id,
+          content: reply.content,
+          createdAt: reply.createdAt.toISOString(),
+          author: {
+            username: reply.author.username,
+            globalName: reply.author.globalName,
+            avatarUrl: discordAvatarUrl(reply.author),
+          },
+          canDelete: canDeleteComment(reply.authorId),
+        })),
+    }));
 
   return NextResponse.json(
     {
@@ -55,6 +100,7 @@ export async function GET(
       status: post.status,
       views: post.views,
       likeCount: post.likes.length,
+      liked: me ? post.likes.some((like) => like.userId === me.id) : false,
       fileCount: post.files.length,
       createdAt: post.createdAt.toISOString(),
       author: {
@@ -76,6 +122,11 @@ export async function GET(
         globalName: like.user.globalName,
         avatarUrl: discordAvatarUrl(like.user),
       })),
+      commentCount: postComments.length,
+      comments: threads,
+      currentUserHasCommented: postComments.some(
+        (comment) => !comment.parentId && comment.authorId === me?.id,
+      ),
     },
     { headers: CORS_HEADERS },
   );
