@@ -3,6 +3,11 @@
 import { useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { MaterialIcon, MATERIAL_PATHS } from "@/components/MaterialIcon";
+import {
+  BDS_COLORS,
+  tokenizeBds,
+  type BdsToken,
+} from "@/lib/bds-highlight";
 
 export interface ViewerFile {
   id: string;
@@ -17,10 +22,19 @@ export function CodeViewer({ files }: { files: ViewerFile[] }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const current = files[selected] ?? files[0];
-  const lines = useMemo(
-    () => (current ? current.content.replace(/\r\n/g, "\n").split("\n") : []),
-    [current],
-  );
+  const tokenLines = useMemo<BdsToken[][]>(() => {
+    const result: BdsToken[][] = [[]];
+    if (!current) return result;
+    const normalized = current.content.replace(/\r\n/g, "\n");
+    for (const tok of tokenizeBds(normalized)) {
+      const parts = tok.text.split("\n");
+      parts.forEach((part, idx) => {
+        if (idx > 0) result.push([]);
+        if (part) result[result.length - 1].push({ text: part, kind: tok.kind });
+      });
+    }
+    return result;
+  }, [current]);
 
   if (!current) {
     return (
@@ -96,7 +110,7 @@ export function CodeViewer({ files }: { files: ViewerFile[] }) {
               <span className="truncate">{current.filename}</span>
             </span>
             <span className="text-xs text-on-surface-variant">
-              {lines.length} satır
+              {tokenLines.length} satır
             </span>
             <div className="ml-auto flex gap-2">
               <button
@@ -120,12 +134,29 @@ export function CodeViewer({ files }: { files: ViewerFile[] }) {
 
           <div className="code-scroll max-h-[640px] overflow-auto py-3">
             <pre className="min-w-max font-mono text-[13px] leading-6">
-              {lines.map((line, index) => (
+              {tokenLines.map((lineTokens, index) => (
                 <div key={index} className="flex hover:bg-white/5">
                   <span className="w-12 shrink-0 select-none pr-4 text-right text-on-surface-variant/50">
                     {index + 1}
                   </span>
-                  <code className="whitespace-pre pr-6">{line || " "}</code>
+                  <code className="whitespace-pre pr-6">
+                    {lineTokens.length === 0
+                      ? " "
+                      : lineTokens.map((tok, ti) => (
+                          <span
+                            key={ti}
+                            style={{
+                              color: BDS_COLORS[tok.kind],
+                              fontWeight:
+                                tok.kind === "bracket" || tok.kind === "semicolon"
+                                  ? 700
+                                  : undefined,
+                            }}
+                          >
+                            {tok.text}
+                          </span>
+                        ))}
+                  </code>
                 </div>
               ))}
             </pre>

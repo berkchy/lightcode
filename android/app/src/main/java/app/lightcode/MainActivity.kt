@@ -1024,6 +1024,9 @@ private fun DetailContent(
     var confirmDeleteComment by remember(d.id) { mutableStateOf<String?>(null) }
     var related by remember(d.scriptType) { mutableStateOf<List<PostSummary>>(emptyList()) }
     val codeScrollState = rememberScrollState()
+    val highlightedSelected = remember(d.files.getOrNull(selectedFile)?.content) {
+        buildHighlightedBds(d.files.getOrNull(selectedFile)?.content ?: "")
+    }
     val likeScale by animateFloatAsState(
         targetValue = if (d.liked) 1.08f else 1f,
         animationSpec = spring(
@@ -1186,7 +1189,7 @@ private fun DetailContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    selected.content,
+                    highlightedSelected,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
